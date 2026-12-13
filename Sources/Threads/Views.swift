@@ -424,8 +424,10 @@ private struct Row: View {
                 }
         } else {
             let label = node.title.isEmpty ? Text("New item").foregroundStyle(Color(Theme.soft)) : Text(styled).foregroundStyle(Color(Theme.ink))
+            // Grey after the title: the words of its text, then what a fold hides. It wraps as one piece.
             let hidden = doc.folded.contains(node.id) ? node.all.count : 0
-            (hidden > 0 ? label + Text("  \(hidden) inside").foregroundStyle(Color(Theme.soft)) : label)
+            let note = [node.words > 0 ? node.words.formatted() : nil, hidden > 0 ? "\(hidden) inside" : nil].compactMap { $0 }.joined(separator: ", ").replacingOccurrences(of: " ", with: "\u{A0}")
+            (note.isEmpty ? label : label + Text("  " + note).font(.sans(12)).foregroundStyle(Color(Theme.soft)))
                 .font(.sans(size)).fixedSize(horizontal: false, vertical: true)
         }
     }

@@ -36,5 +36,5 @@ Set `APPS_DIR` to install somewhere else.
 ## Credits
 
 - OpenMono, under the SIL Open Font License (`assets/fonts/OFL.txt`).
-- The icon is Phosphor's `flow-arrow`, MIT License.
+- The icon is Phosphor's `plant`, MIT License.
 - The app uses Akkurat when it's installed and the system font otherwise. Akkurat is not included.
