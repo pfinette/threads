@@ -115,7 +115,7 @@ private struct OutlinePane: View {
 
             GeometryReader { g in
                 ScrollView([.horizontal, .vertical]) {
-                    Tree(doc: doc, position: $position, visible: visible)
+                    Tree(doc: doc, position: $position, visible: visible, content: content)
                         .frame(minWidth: g.size.width, minHeight: g.size.height, alignment: .topLeading)
                 }
                 .scrollIndicators(.never)
@@ -124,7 +124,7 @@ private struct OutlinePane: View {
                 .onScrollGeometryChange(for: CGSize.self, of: { $0.contentSize }) { content = $1 }
                 // A shadow at an edge says more items lie past it.
                 .overlay(alignment: .leading) { if visible.minX > 1 { fade(.leading) } }
-                .overlay(alignment: .trailing) { if visible.maxX < content.width - 1 { fade(.trailing) } }
+                .overlay(alignment: .trailing) { if visible.maxX < content.width - Tree.trail - 1 { fade(.trailing) } }
             }
 
             footer
@@ -192,12 +192,22 @@ private struct OutlinePane: View {
     }
 }
 
+/// Grey after a title: the words of its text, then what a fold hides. It wraps as one piece.
+private func rowNote(_ n: Node, folded: Bool) -> String {
+    let hidden = folded ? n.all.count : 0
+    return [n.words > 0 ? n.words.formatted() : nil, hidden > 0 ? "\(hidden) inside" : nil]
+        .compactMap { $0 }.joined(separator: ", ").replacingOccurrences(of: " ", with: "\u{A0}")
+}
+
 private func count(_ n: Int, _ word: String) -> String { "\(n.formatted()) \(word)\(n == 1 ? "" : "s")" }
 
 private struct Tree: View {
     @ObservedObject var doc: Doc
     @Binding var position: ScrollPosition
     let visible: CGRect
+    let content: CGSize
+    /// Empty room after the last column.
+    static let trail: CGFloat = 40
     @State private var frames: [UUID: CGRect] = [:]
     @State private var dots: [UUID: CGRect] = [:]
     @FocusState private var focused: Bool
@@ -215,7 +225,7 @@ private struct Tree: View {
                     .padding(.top, i == 0 ? 4 : 15)
                     .padding(.bottom, 15)
                     .padding(.leading, Layout.edge - Layout.margin - Row.pad)
-                    .padding(.trailing, 40)
+                    .padding(.trailing, Tree.trail)
                     // Each part spans the outline, so its line runs on while the outline scrolls sideways.
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .overlay(alignment: .topLeading) {
@@ -251,10 +261,14 @@ private struct Tree: View {
         let v = visible, room: CGFloat = 40
         guard v.width > 0 else { return }
         var x = v.minX, y = v.minY
-        if f.maxX + room > v.maxX { x = f.maxX + room - v.width }
-        if f.minX - room < x { x = max(0, f.minX - room) }
+        // Sideways only when the item itself is cut off, so a tree a little wider than the pane holds still.
+        if f.maxX > v.maxX { x = f.maxX + room - v.width }
+        if f.minX < x { x = max(0, f.minX - room) }
         if f.maxY + room > v.maxY { y = f.maxY + room - v.height }
         if f.minY - room < y { y = max(0, f.minY - room) }
+        // Never past the content's own edge, so a tree that fits doesn't shift.
+        x = min(x, max(0, content.width - v.width))
+        y = min(y, max(0, content.height - v.height))
         if x != v.minX || y != v.minY { position.scrollTo(point: CGPoint(x: x, y: y)) }
     }
 
@@ -424,9 +438,7 @@ private struct Row: View {
                 }
         } else {
             let label = node.title.isEmpty ? Text("New item").foregroundStyle(Color(Theme.soft)) : Text(styled).foregroundStyle(Color(Theme.ink))
-            // Grey after the title: the words of its text, then what a fold hides. It wraps as one piece.
-            let hidden = doc.folded.contains(node.id) ? node.all.count : 0
-            let note = [node.words > 0 ? node.words.formatted() : nil, hidden > 0 ? "\(hidden) inside" : nil].compactMap { $0 }.joined(separator: ", ").replacingOccurrences(of: " ", with: "\u{A0}")
+            let note = rowNote(node, folded: doc.folded.contains(node.id))
             (note.isEmpty ? label : label + Text("  " + note).font(.sans(12)).foregroundStyle(Color(Theme.soft)))
                 .font(.sans(size)).fixedSize(horizontal: false, vertical: true)
         }
@@ -493,7 +505,10 @@ private struct Thread: View {
         let size: CGFloat = p.count == 1 ? 19 : 15
         let title = shown[p].title
         let w = ((title.isEmpty ? "New item" : title) as NSString).size(withAttributes: [.font: Theme.sans(size)]).width
-        return min(w, Layout.column - 12)
+        let note = rowNote(shown[p], folded: doc.folded.contains(id))
+        let n = note.isEmpty ? 0 : ("  " + note as NSString).size(withAttributes: [.font: Theme.sans(12)]).width
+        // The grey note sits on the first line when it fits there.
+        return w + n <= Layout.column - 12 ? w + n : min(w, Layout.column - 12)
     }
 }
 
