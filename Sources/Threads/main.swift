@@ -4,9 +4,12 @@ import SwiftUI
 // A document app, so Open, Recent, autosave, Versions and reloading after outside edits come from macOS.
 
 struct ThreadsApp: App {
+    // Each outline is its own window, so macOS window tabs only add menu items.
+    init() { NSWindow.allowsAutomaticWindowTabbing = false }
+
     var body: some Scene {
         DocumentGroup(newDocument: { Doc() }) { file in
-            DocWindow(doc: file.document, title: file.fileURL?.deletingPathExtension().lastPathComponent ?? "Untitled")
+            DocWindow(doc: file.document, url: file.fileURL)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 820)
@@ -27,6 +30,8 @@ struct OutlineCommands: Commands {
             Button("Move Up") { doc?.move(-1, undo) }.keyboardShortcut(.upArrow, modifiers: [.option, .command])
             Button("Move Down") { doc?.move(1, undo) }.keyboardShortcut(.downArrow, modifiers: [.option, .command])
             Button("Fold or Unfold") { doc?.fold() }
+            Button(doc?.zoom == nil ? "Show Only This Branch" : "Show Everything") { doc?.toggleZoom() }.keyboardShortcut(".")
+            Button("Gaps to Fill") { doc?.showGaps(true) }
             Button("Delete Item") { doc?.delete(undo) }
             Divider()
             Button("Write Text") { doc?.showText = true; doc?.focusText += 1 }.keyboardShortcut(.return)

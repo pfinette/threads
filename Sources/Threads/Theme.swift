@@ -10,8 +10,6 @@ enum Theme {
     static let page = dyn(0xFBFBFA, 0x383835)
     static let ink = dyn(0x222220, 0xDEDDD7)
     static let soft = dyn(0x62625E, 0xA6A59E)
-    /// Dots for items that hold text.
-    static let mark = dyn(0xB4B4AE, 0x7E7D77)
     /// The selected item.
     static let sel = dyn(0xE7E7E3, 0x393936)
     /// Buttons.

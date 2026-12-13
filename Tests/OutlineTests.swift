@@ -49,6 +49,16 @@ final class OutlineTests: XCTestCase {
         XCTAssertEqual(root.kids.map(\.title), ["Closed", ""])
     }
 
+    func testHeadingsInTextStayText() {
+        let text = "# Looks like a heading\n\\## Already escaped\n```\n# code\n```\n#tag"
+        let root = Node(title: "", kids: [Node(title: "Item", text: text)])
+        let file = Outline.markdown(root)
+        XCTAssertTrue(file.contains("\n\\# Looks like a heading\n\\\\## Already escaped\n```\n# code\n"))
+        let back = Outline.parse(file)
+        XCTAssertEqual(back.kids.map(\.title), ["Item"])
+        XCTAssertEqual(back.kids[0].text, text)
+    }
+
     func testPathsAndMoves() {
         var root = Outline.parse(book)
         let detail = root.kids[0].kids[0].kids[0]

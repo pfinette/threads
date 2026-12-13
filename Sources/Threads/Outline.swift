@@ -15,6 +15,8 @@ enum Outline {
     static let maxDepth = 6
 
     nonisolated(unsafe) private static let heading = /^(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/
+    /// A line of text that would read as a heading, with any backslashes already in front of it.
+    nonisolated(unsafe) private static let headingLike = /^\\*#{1,6}(?:[ \t]|$)/
 
     static func parse(_ markdown: String) -> Node {
         var stack: [(level: Int, node: Node)] = [(0, Node(title: ""))]
@@ -38,6 +40,8 @@ enum Outline {
                 let level = m.1.count
                 while stack.last!.level >= level { pop() }
                 stack.append((level, Node(title: String(m.2 ?? ""))))
+            } else if !fenced, line.hasPrefix("\\"), line.prefixMatch(of: headingLike) != nil {
+                lines.append(line.dropFirst())
             } else {
                 lines.append(line)
             }
@@ -50,14 +54,24 @@ enum Outline {
     /// One blank line around every heading. Text keeps its own lines.
     static func markdown(_ root: Node) -> String {
         var out: [String] = []
-        if !root.text.isEmpty { out.append(root.text) }
+        if !root.text.isEmpty { out.append(escaped(root.text)) }
         func emit(_ n: Node, _ depth: Int) {
             out.append(String(repeating: "#", count: min(depth, maxDepth)) + " " + n.title)
-            if !n.text.isEmpty { out.append(n.text) }
+            if !n.text.isEmpty { out.append(escaped(n.text)) }
             for k in n.kids { emit(k, depth + 1) }
         }
         for k in root.kids { emit(k, 1) }
         return out.isEmpty ? "" : out.joined(separator: "\n\n") + "\n"
+    }
+
+    /// A text line that reads as a heading gets a backslash in the file, so it stays text here
+    /// and shows as a plain line in other Markdown apps. Reading the file takes the backslash off.
+    private static func escaped(_ text: String) -> String {
+        var fenced = false
+        return text.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+            if line.hasPrefix("```") || line.hasPrefix("~~~") { fenced.toggle() }
+            return !fenced && line.prefixMatch(of: headingLike) != nil ? "\\" + line : String(line)
+        }.joined(separator: "\n")
     }
 
     /// Drops blank lines at both ends and keeps everything between.
@@ -97,13 +111,19 @@ extension Node {
 
     var words: Int { text.split(whereSeparator: \.isWhitespace).count }
 
+    /// Places still to write: TK, [PASCAL: …], [FACT-CHECK: …] and [VERIFY: …].
+    var gaps: Int { (title + "\n" + text).matches(of: /\bTK\b|\[(?:PASCAL|FACT-CHECK|VERIFY):/).count }
+
     /// The items that match, with the items above them so the structure still shows.
     func filtered(_ q: String) -> Node {
+        filtered { $0.title.localizedCaseInsensitiveContains(q) || $0.text.localizedCaseInsensitiveContains(q) }
+    }
+
+    func filtered(_ hit: (Node) -> Bool) -> Node {
         var n = self
         n.kids = kids.compactMap { k in
-            let f = k.filtered(q)
-            let hit = k.title.localizedCaseInsensitiveContains(q) || k.text.localizedCaseInsensitiveContains(q)
-            return hit || !f.kids.isEmpty ? f : nil
+            let f = k.filtered(hit)
+            return hit(k) || !f.kids.isEmpty ? f : nil
         }
         return n
     }

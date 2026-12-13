@@ -17,6 +17,10 @@ final class Doc: ReferenceFileDocument, @unchecked Sendable {
     @Published var folded: Set<UUID> = []
     @Published var query = ""
     @Published var searching = false
+    /// Shows only the items with gaps to fill.
+    @Published var gaps = false
+    /// The item whose branch fills the outline, or nil for everything.
+    @Published var zoom: UUID?
     @Published var showText = true
     @Published var help = false
     /// The last change, or what undo just did, for the status line.
@@ -30,6 +34,9 @@ final class Doc: ReferenceFileDocument, @unchecked Sendable {
 
     /// The window's undo manager, for the menu commands.
     weak var undo: UndoManager?
+
+    /// Read by the next title field: put the caret at the start, not the end.
+    var caretAtStart = false
 
     /// The item whose typing already has an undo step, so a run of keystrokes undoes at once.
     private var typing: UUID?
@@ -61,13 +68,20 @@ final class Doc: ReferenceFileDocument, @unchecked Sendable {
 
     // MARK: Reading
 
-    var shown: Node { query.isEmpty ? root : root.filtered(query) }
+    var shown: Node {
+        var n = zoom.flatMap { root.path(to: $0) }.map { Node(title: "", kids: [root[$0]]) } ?? root
+        if gaps { n = n.filtered { $0.gaps > 0 } } else if !query.isEmpty { n = n.filtered(query) }
+        return n
+    }
     var selected: Node? { sel.flatMap { root.path(to: $0) }.map { root[$0] } }
 
     /// The selected item and the items above it, from its part down.
-    var chain: [UUID] {
-        guard let id = sel, let p = root.path(to: id) else { return [] }
-        return (1...max(1, p.count)).map { root[Array(p.prefix($0))].id }
+    var chain: [UUID] { sel.map(chain) ?? [] }
+
+    /// An item and the items above it, from its part down.
+    func chain(to id: UUID) -> [UUID] {
+        guard let p = root.path(to: id), !p.isEmpty else { return [] }
+        return (1...p.count).map { root[Array(p.prefix($0))].id }
     }
 
     func name(_ id: UUID?) -> String {
@@ -115,6 +129,22 @@ final class Doc: ReferenceFileDocument, @unchecked Sendable {
             typing = id
         }
         root = r
+    }
+
+    /// Ends a title at `offset` and moves the rest into a new item below, ready to type.
+    func split(_ id: UUID, at offset: Int, _ undo: UndoManager?) {
+        guard let p = root.path(to: id) else { return }
+        let t = root[p].title as NSString
+        guard offset > 0, offset < t.length else { return add(undo) }
+        let n = Node(title: t.substring(from: offset).trimmingCharacters(in: .whitespaces))
+        change("Split \(name(id))", undo) { r in
+            r[p].title = t.substring(to: offset).trimmingCharacters(in: .whitespaces)
+            r.insert(n, at: Array(p.dropLast()) + [p.last! + 1])
+            return true
+        }
+        sel = n.id
+        caretAtStart = true
+        editing = true
     }
 
     /// A new item below the selected one, or first inside it, ready to type.
@@ -253,6 +283,26 @@ final class Doc: ReferenceFileDocument, @unchecked Sendable {
         }
     }
 
+    /// Selects an item from the path above the text, leaving a zoom that hides it.
+    func jump(_ id: UUID) {
+        if let z = zoom, !chain(to: id).contains(z) { zoom = nil }
+        editing = false
+        sel = id
+        focusTree += 1
+    }
+
+    /// Shows only the selected item's branch, or everything again.
+    func toggleZoom() {
+        zoom = zoom == nil ? sel : nil
+        focusTree += 1
+    }
+
+    func showGaps(_ on: Bool) {
+        if on { searching = false; query = "" }
+        gaps = on
+        focusTree += 1
+    }
+
     func visible(_ n: Node, _ depth: Int = 0) -> [(id: UUID, depth: Int)] {
         let mine = depth > 0 ? [(id: n.id, depth: depth)] : []
         return folded.contains(n.id) ? mine : mine + n.kids.flatMap { visible($0, depth + 1) }
@@ -263,7 +313,25 @@ final class Doc: ReferenceFileDocument, @unchecked Sendable {
         if folded.remove(id) == nil { folded.insert(id) }
     }
 
+    // MARK: Folds
+
+    /// Every item as the titles down to it, for keeping folds between launches.
+    private func titled(_ n: Node, _ above: String = "") -> [(path: String, id: UUID)] {
+        n.kids.flatMap { k in
+            let p = above + "\u{1F}" + k.title
+            return [(p, k.id)] + titled(k, p)
+        }
+    }
+
+    var foldKeys: [String] { titled(root).filter { folded.contains($0.id) }.map(\.path) }
+
+    func restoreFolds(_ keys: [String]) {
+        let keys = Set(keys)
+        folded = Set(titled(root).filter { keys.contains($0.path) }.map(\.id))
+    }
+
     func search(_ on: Bool) {
+        if on { gaps = false }
         searching = on
         if !on {
             query = ""
