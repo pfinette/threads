@@ -21,21 +21,30 @@ struct OutlineCommands: Commands {
     var body: some Commands {
         CommandMenu("Outline") {
             Button("New Item") { doc?.add(undo) }
+            Button("New Item Inside") { doc?.add(inside: true, undo) }
             Button("Indent") { doc?.indent(undo) }.keyboardShortcut("]")
             Button("Outdent") { doc?.outdent(undo) }.keyboardShortcut("[")
             Button("Move Up") { doc?.move(-1, undo) }.keyboardShortcut(.upArrow, modifiers: [.option, .command])
             Button("Move Down") { doc?.move(1, undo) }.keyboardShortcut(.downArrow, modifiers: [.option, .command])
             Button("Fold or Unfold") { doc?.fold() }
-            Button("Delete Item") { doc?.delete(undo) }.keyboardShortcut(.delete)
+            Button("Delete Item") { doc?.delete(undo) }
             Divider()
             Button("Write Text") { doc?.showText = true; doc?.focusText += 1 }.keyboardShortcut(.return)
             Button(doc?.showText == false ? "Show Text" : "Hide Text") { doc?.showText.toggle() }.keyboardShortcut("t")
             Button("Search") { doc?.search(true) }.keyboardShortcut("f")
+        }
+        CommandMenu("Format") {
+            Button("Bold") { send(#selector(TextView.toggleBold(_:))) }.keyboardShortcut("b")
+            Button("Italic") { send(#selector(TextView.toggleItalic(_:))) }.keyboardShortcut("i")
+            Button("Link") { send(#selector(TextView.insertMarkdownLink(_:))) }.keyboardShortcut("k")
         }
         CommandGroup(replacing: .help) {
             Button("Shortcuts") { doc?.help = true }.keyboardShortcut("/")
         }
     }
 }
+
+/// Sends a Format command to the text, which ignores it unless it has the caret.
+@MainActor private func send(_ action: Selector) { NSApp.sendAction(action, to: nil, from: nil) }
 
 ThreadsApp.main()

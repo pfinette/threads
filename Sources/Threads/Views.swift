@@ -27,12 +27,12 @@ struct DocWindow: View {
                 .background(Color(Theme.body))
             if doc.showText {
                 TextPane(doc: doc)
-                    .frame(minWidth: 340, idealWidth: 560, maxWidth: 900, maxHeight: .infinity)
+                    .frame(minWidth: 460, idealWidth: 560, maxWidth: 900, maxHeight: .infinity)
                     .background(Color(Theme.page))
             }
         }
         .ignoresSafeArea()
-        .frame(minWidth: 760, minHeight: 440)
+        .frame(minWidth: 840, minHeight: 440)
         .sheet(isPresented: $doc.help) { Shortcuts() }
         .focusedSceneObject(doc)
         .onChange(of: undo, initial: true) { doc.undo = undo }
@@ -45,6 +45,8 @@ private struct OutlinePane: View {
     @ObservedObject var doc: Doc
     let title: String
     @FocusState private var findFocused: Bool
+    @State private var position = ScrollPosition()
+    @State private var visible = CGRect.zero
     @Environment(\.undoManager) private var undo
 
     var body: some View {
@@ -69,10 +71,12 @@ private struct OutlinePane: View {
 
             GeometryReader { g in
                 ScrollView([.horizontal, .vertical]) {
-                    Tree(doc: doc, width: g.size.width)
+                    Tree(doc: doc, position: $position, visible: visible)
                         .frame(minWidth: g.size.width, minHeight: g.size.height, alignment: .topLeading)
                 }
-                .scrollIndicators(.automatic)
+                .scrollIndicators(.never)
+                .scrollPosition($position)
+                .onScrollGeometryChange(for: CGRect.self, of: { $0.visibleRect }) { visible = $1 }
             }
 
             footer
@@ -83,10 +87,7 @@ private struct OutlinePane: View {
         HStack(spacing: 8) {
             status
             Spacer(minLength: 8)
-            Key("Shortcuts", "⌘/") { doc.help = true }
-            Key("Search", "⌘F") { doc.search(true) }
-            Key("New", "↩") { doc.add(undo) }
-            if !doc.showText { Key("Show text", "⌘T") { doc.showText = true } }
+            if !doc.showText { Keys(doc: doc) }
         }
         .padding(.leading, Layout.edge)
         .padding(.trailing, 16)
@@ -114,7 +115,8 @@ private func count(_ n: Int, _ word: String) -> String { "\(n.formatted()) \(wor
 
 private struct Tree: View {
     @ObservedObject var doc: Doc
-    let width: CGFloat
+    @Binding var position: ScrollPosition
+    let visible: CGRect
     @State private var frames: [UUID: CGRect] = [:]
     @State private var dots: [UUID: CGRect] = [:]
     @FocusState private var focused: Bool
@@ -131,10 +133,12 @@ private struct Tree: View {
                 NodeView(doc: doc, node: part, depth: 1)
                     .padding(.top, i == 0 ? 4 : 15)
                     .padding(.bottom, 15)
-                    .padding(.leading, Layout.edge - Layout.margin)
+                    .padding(.leading, Layout.edge - Layout.margin - Row.pad)
                     .padding(.trailing, 40)
+                    // Each part spans the outline, so its line runs on while the outline scrolls sideways.
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .overlay(alignment: .topLeading) {
-                        if i > 0 { Rectangle().fill(Color(Theme.edge)).frame(width: max(0, width - Layout.edge), height: 1).offset(x: Layout.edge) }
+                        if i > 0 { Rectangle().fill(Color(Theme.edge)).frame(height: 1).padding(.leading, Layout.edge) }
                     }
             }
         }
@@ -158,6 +162,19 @@ private struct Tree: View {
         }
         .onDrop(of: [.plainText], delegate: Dropper(doc: doc, frames: frames, undo: undo))
         .onChange(of: doc.focusTree, initial: true) { focused = true }
+        .onChange(of: doc.sel.flatMap { frames[$0] }) { _, f in if let f { reveal(f) } }
+    }
+
+    /// Scrolls as little as it takes to show the selected item, with some room around it.
+    private func reveal(_ f: CGRect) {
+        let v = visible, room: CGFloat = 40
+        guard v.width > 0 else { return }
+        var x = v.minX, y = v.minY
+        if f.maxX + room > v.maxX { x = f.maxX + room - v.width }
+        if f.minX - room < x { x = max(0, f.minX - room) }
+        if f.maxY + room > v.maxY { y = f.maxY + room - v.height }
+        if f.minY - room < y { y = max(0, f.minY - room) }
+        if x != v.minX || y != v.minY { position.scrollTo(point: CGPoint(x: x, y: y)) }
     }
 
     private func key(_ k: KeyPress) -> KeyPress.Result {
@@ -171,7 +188,7 @@ private struct Tree: View {
         case .leftArrow: opt ? doc.outdent(undo) : doc.go(.left)
         case .rightArrow: opt ? doc.indent(undo) : doc.go(.right)
         case .return:
-            if k.modifiers.contains(.command) { doc.showText = true; doc.focusText += 1 } else { doc.add(undo) }
+            if k.modifiers.contains(.command) { doc.showText = true; doc.focusText += 1 } else { doc.add(inside: k.modifiers.contains(.shift), undo) }
         case .tab: k.modifiers.contains(.shift) ? doc.outdent(undo) : doc.indent(undo)
         case .space: doc.fold()
         case .delete, .deleteForward: doc.delete(undo)
@@ -211,17 +228,21 @@ private struct NodeView: View {
     let depth: Int
 
     var body: some View {
-        HStack(alignment: .top, spacing: Layout.gutter) {
+        HStack(alignment: .firstTextBaseline, spacing: Layout.gutter) {
             Row(doc: doc, node: node, depth: depth)
-            if !node.kids.isEmpty, !doc.folded.contains(node.id) {
+            if open(node) {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(node.kids) { NodeView(doc: doc, node: $0, depth: depth + 1) }
+                    ForEach(Array(node.kids.enumerated()), id: \.element.id) { i, kid in
+                        NodeView(doc: doc, node: kid, depth: depth + 1)
+                            // An item after an open branch starts a new group.
+                            .padding(.top, i > 0 && open(node.kids[i - 1]) ? 10 : 0)
+                    }
                 }
             }
         }
-        // A branch takes some room below it, so the next item starts a new group.
-        .padding(.bottom, depth > 1 && !node.kids.isEmpty ? 10 : 0)
     }
+
+    private func open(_ n: Node) -> Bool { !n.kids.isEmpty && !doc.folded.contains(n.id) }
 }
 
 private struct Row: View {
@@ -230,6 +251,9 @@ private struct Row: View {
     let depth: Int
     @FocusState private var focused: Bool
     @Environment(\.undoManager) private var undo
+
+    /// Room around a title for its selection tone.
+    static let pad: CGFloat = 6
 
     private var size: CGFloat { depth == 1 ? 19 : 15 }
     private var selected: Bool { doc.sel == node.id }
@@ -244,7 +268,7 @@ private struct Row: View {
                 .background(GeometryReader { g in Color.clear.preference(key: Dots.self, value: [node.id: g.frame(in: .named("tree"))]) })
                 .frame(width: Layout.margin, alignment: .leading)
             title
-                .padding(.horizontal, 6)
+                .padding(.horizontal, Self.pad)
                 .padding(.vertical, 3)
                 .frame(width: Layout.column, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 6).fill(selected ? Color(Theme.sel) : .clear))
@@ -256,6 +280,7 @@ private struct Row: View {
                 }
                 .background(GeometryReader { g in Color.clear.preference(key: Frames.self, value: [node.id: g.frame(in: .named("tree"))]) })
         }
+        .alignmentGuide(.firstTextBaseline) { [cap = Theme.sans(size).capHeight, drop = Sans.sans(size).drop] in $0[.firstTextBaseline] - cap / 2 + drop }
         .contentShape(Rectangle())
         .onTapGesture {
             if selected { doc.editing = true } else { doc.editing = false; doc.sel = node.id }
@@ -275,18 +300,29 @@ private struct Row: View {
 
     @ViewBuilder private var title: some View {
         if editing {
-            TextField("", text: Binding(get: { node.title }, set: { doc.edit(node.id, title: $0, undo) }), axis: .horizontal)
+            TextField("New item", text: Binding(get: { node.title }, set: { doc.edit(node.id, title: $0, undo) }), axis: .horizontal)
                 .textFieldStyle(.plain)
                 .font(.sans(size))
                 .foregroundStyle(Color(Theme.ink))
                 .focused($focused)
                 .onAppear {
+                    // Focus can miss while the field is joining the window, so ask again a turn later.
                     focused = true
-                    // A focused field selects its text. Put the caret at the end instead, so typing adds to the title.
-                    DispatchQueue.main.async { (NSApp.keyWindow?.firstResponder as? NSTextView)?.moveToEndOfDocument(nil) }
+                    DispatchQueue.main.async {
+                        focused = true
+                        // A focused field selects its text. Put the caret at the end instead, so typing adds to the title.
+                        (NSApp.keyWindow?.firstResponder as? NSTextView)?.moveToEndOfDocument(nil)
+                    }
                 }
-                .onChange(of: focused) { if !focused { doc.editing = false } }
+                // Return in this field opens the next one. Losing focus to it mustn't end that edit.
+                .onChange(of: focused) { if !focused, doc.sel == node.id { doc.editing = false } }
                 .onSubmit { doc.editing = false; doc.add(undo) }
+                .onKeyPress(.return, phases: .down) { k in
+                    guard k.modifiers.contains(.shift) else { return .ignored }
+                    doc.editing = false
+                    doc.add(inside: true, undo)
+                    return .handled
+                }
                 .onExitCommand { doc.editing = false; doc.focusTree += 1 }
                 .onKeyPress(keys: [.upArrow, .downArrow, .tab]) { k in
                     doc.editing = false
@@ -299,7 +335,10 @@ private struct Row: View {
                     return .handled
                 }
         } else {
-            Text(styled).font(.sans(size)).foregroundStyle(Color(Theme.ink)).fixedSize(horizontal: false, vertical: true)
+            let label = node.title.isEmpty ? Text("New item").foregroundStyle(Color(Theme.soft)) : Text(styled).foregroundStyle(Color(Theme.ink))
+            let hidden = doc.folded.contains(node.id) ? node.all.count : 0
+            (hidden > 0 ? label + Text("  \(hidden) inside").foregroundStyle(Color(Theme.soft)) : label)
+                .font(.sans(size)).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -341,7 +380,8 @@ private struct Thread: View {
     private func width(_ id: UUID) -> CGFloat {
         guard let p = doc.root.path(to: id) else { return 0 }
         let size: CGFloat = p.count == 1 ? 19 : 15
-        let w = (doc.root[p].title as NSString).size(withAttributes: [.font: Theme.sans(size)]).width
+        let title = doc.root[p].title
+        let w = ((title.isEmpty ? "New item" : title) as NSString).size(withAttributes: [.font: Theme.sans(size)]).width
         return min(w, Layout.column - 12)
     }
 }
@@ -410,9 +450,9 @@ private struct TextPane: View {
                 .padding(.leading, -TextView.leading)
                 .padding(.top, 2)
             HStack {
-                if let item { Text(words(item)).soft() }
-                Spacer()
-                Key("Hide text", "⌘T") { doc.showText = false }
+                if let item { Text(words(item)).soft().lineLimit(1).truncationMode(.tail) }
+                Spacer(minLength: 8)
+                Keys(doc: doc)
             }
             .frame(height: 56)
         }
@@ -434,18 +474,40 @@ private struct TextPane: View {
 
 // MARK: Controls
 
+/// The window's buttons. They sit at its bottom right, under the text or, while it's hidden, under the outline.
+private struct Keys: View {
+    @ObservedObject var doc: Doc
+    @Environment(\.undoManager) private var undo
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Key("Shortcuts", "⌘/") { doc.help = true }
+            Key("Search", "⌘F") { doc.search(true) }
+            Key("New", "↩") { doc.add(undo) }
+            Key(doc.showText ? "Hide text" : "Show text", "⌘T", room: "Show text") { doc.showText.toggle() }
+        }
+    }
+}
+
 /// A footer button, as in Dodo and nv. Its shortcut lives in the tooltip.
 struct Key: View {
-    let title: String, shortcut: String, action: () -> Void
+    let title: String, shortcut: String, room: String?, action: () -> Void
 
-    init(_ title: String, _ shortcut: String, action: @escaping () -> Void) {
+    /// `room` is a longer title the button keeps its width for, so the buttons beside it stay put.
+    init(_ title: String, _ shortcut: String, room: String? = nil, action: @escaping () -> Void) {
         self.title = title
         self.shortcut = shortcut
+        self.room = room
         self.action = action
     }
 
     var body: some View {
-        Button(action: action) { Text(title).ink() }
+        Button(action: action) {
+            ZStack {
+                if let room { Text(room).ink().hidden() }
+                Text(title).ink()
+            }
+        }
             .buttonStyle(Style())
             .focusEffectDisabled()
             .help(shortcut)
@@ -471,6 +533,7 @@ private struct Shortcuts: View {
     private let keys = [
         ("↑ ↓ ← →", "Move between items"),
         ("↩", "New item below"),
+        ("⇧↩", "New item inside"),
         ("Type", "Write the item's title"),
         ("⇥  ⇧⇥", "Indent and outdent"),
         ("⌥↑  ⌥↓", "Move the item up or down"),
@@ -480,6 +543,7 @@ private struct Shortcuts: View {
         ("Esc", "Back to the outline"),
         ("⌘F", "Search titles and text"),
         ("⌘T", "Show or hide the text"),
+        ("⌘B  ⌘I  ⌘K", "Bold, italic and link in the text"),
         ("⌘C  ⌘V", "Copy and paste items as Markdown"),
         ("⌘Z", "Undo"),
     ]

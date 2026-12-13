@@ -117,17 +117,23 @@ final class Doc: ReferenceFileDocument, @unchecked Sendable {
         root = r
     }
 
-    /// A new item below the selected one, ready to type.
-    func add(_ undo: UndoManager?) {
+    /// A new item below the selected one, or first inside it, ready to type.
+    func add(inside: Bool = false, _ undo: UndoManager?) {
         let n = Node(title: "")
-        change("Added an item", undo) { r in
+        let parent = inside ? sel : nil
+        var added = false
+        change(inside ? "Added an item inside \(name(parent))" : "Added an item", undo) { r in
             if let id = sel, let p = r.path(to: id) {
-                r.insert(n, at: Array(p.dropLast()) + [p.last! + 1])
+                guard !inside || fits(p.count + 1, n) else { return false }
+                r.insert(n, at: inside ? p + [0] : Array(p.dropLast()) + [p.last! + 1])
             } else {
                 r.kids.append(n)
             }
+            added = true
             return true
         }
+        guard added else { return }
+        if let parent { folded.remove(parent) }
         sel = n.id
         editing = true
     }
