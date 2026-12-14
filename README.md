@@ -1,5 +1,7 @@
 # Threads
 
+> I built Threads for my own use. It has no releases, no support and no roadmap. Fork it freely.
+
 ![Threads with a book outline: three parts down the left, their chapters and sections running right, and the selected section's text beside them](assets/screenshot.png)
 
 Threads is a small macOS outliner for planning a book. Items run left to right as a tree, each item holds its own text in a pane beside it, and the whole outline is one plain Markdown file. A red thread runs from the part to the item you're on, so you always see where you are in the book.
