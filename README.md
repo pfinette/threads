@@ -33,7 +33,7 @@ Threads is build-only. Build it on your own Mac as [Build](#build) describes. It
 
 ## Font
 
-The text pane uses OpenMono, which ships with Threads. To use another installed monospaced font, give its PostScript name without the weight, then restart Threads. Threads looks for the `-Regular`, `-SemiBold` and `-Bold` faces and falls back to OpenMono if `-Regular` is missing:
+The text pane uses OpenMono, which ships with Threads. To use another installed monospaced font, give its PostScript name without the weight, then restart Threads. Threads looks for the `-Regular`, `-SemiBold` (or `-Semibold`) and `-Bold` faces and falls back to OpenMono if `-Regular` is missing:
 
 ```sh
 defaults write local.threads font NordwandMono

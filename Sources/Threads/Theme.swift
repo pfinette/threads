@@ -39,11 +39,10 @@ enum Theme {
     }()
 
     /// The mono font by PostScript name, so condensed widths never get picked.
-    /// A missing weight falls back to the family's Regular.
+    /// Foundries spell the middle weight SemiBold or Semibold. A missing weight falls back to Regular.
     static func mono(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont {
-        let face = weight >= .bold ? "Bold" : weight >= .semibold ? "SemiBold" : "Regular"
-        return NSFont(name: monoFamily + "-" + face, size: size)
-            ?? NSFont(name: monoFamily + "-Regular", size: size)
+        let faces = weight >= .bold ? ["Bold"] : weight >= .semibold ? ["SemiBold", "Semibold"] : []
+        return (faces + ["Regular"]).lazy.compactMap { NSFont(name: monoFamily + "-" + $0, size: size) }.first
             ?? .monospacedSystemFont(ofSize: size, weight: weight)
     }
 
