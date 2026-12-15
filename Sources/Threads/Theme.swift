@@ -30,10 +30,21 @@ enum Theme {
             ?? .monospacedDigitSystemFont(ofSize: size, weight: weight)
     }
 
-    /// OpenMono from the app bundle, by PostScript name so the condensed widths never get picked.
+    /// The mono font's PostScript name before the weight, read at launch.
+    /// `defaults write local.threads font NordwandMono` picks NordwandMono-Regular and its siblings.
+    /// OpenMono ships in the bundle and stands in when the font is missing.
+    static let monoFamily: String = {
+        let name = UserDefaults.standard.string(forKey: "font") ?? ""
+        return NSFont(name: name + "-Regular", size: 12) == nil ? "OpenMono" : name
+    }()
+
+    /// The mono font by PostScript name, so condensed widths never get picked.
+    /// A missing weight falls back to the family's Regular.
     static func mono(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont {
         let face = weight >= .bold ? "Bold" : weight >= .semibold ? "SemiBold" : "Regular"
-        return NSFont(name: "OpenMono-" + face, size: size) ?? .monospacedSystemFont(ofSize: size, weight: weight)
+        return NSFont(name: monoFamily + "-" + face, size: size)
+            ?? NSFont(name: monoFamily + "-Regular", size: size)
+            ?? .monospacedSystemFont(ofSize: size, weight: weight)
     }
 
     private static func dyn(_ light: UInt32, _ dark: UInt32) -> NSColor {

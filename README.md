@@ -31,6 +31,16 @@ Threads writes one blank line around every heading, so a file from another edito
 
 Threads is build-only. Build it on your own Mac as [Build](#build) describes. It needs macOS 15 Sequoia or later.
 
+## Font
+
+The text pane uses OpenMono, which ships with Threads. To use another installed monospaced font, give its PostScript name without the weight, then restart Threads. Threads looks for the `-Regular`, `-SemiBold` and `-Bold` faces and falls back to OpenMono if `-Regular` is missing:
+
+```sh
+defaults write local.threads font NordwandMono
+```
+
+`defaults delete local.threads font` goes back to OpenMono.
+
 ## Build
 
 Requires Xcode or the Command Line Tools with Swift 6.
