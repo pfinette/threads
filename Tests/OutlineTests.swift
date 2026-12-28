@@ -70,3 +70,50 @@ final class OutlineTests: XCTestCase {
         XCTAssertEqual(root.filtered("detail").all.map(\.title), ["Part 2", "A detail"])
     }
 }
+
+final class StylerTests: XCTestCase {
+    @MainActor func testGapAfterAHeadingOpensUnderTheCaret() {
+        let tv = TextView(usingTextLayoutManager: false)
+        tv.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
+        let styler = MarkdownStyler(baseFont: TextView.font)
+        styler.textView = tv
+        tv.styler = styler
+        tv.textStorage?.delegate = styler
+        tv.typingAttributes = styler.base
+        tv.string = "# Title\n\nText.\n"
+
+        let lm = tv.layoutManager!, body = "Text."
+        func top() -> CGFloat {
+            lm.lineFragmentRect(forGlyphAt: lm.glyphIndexForCharacter(at: (tv.string as NSString).range(of: body).location), effectiveRange: nil).minY
+        }
+        let end = (tv.string as NSString).length
+        tv.setSelectedRange(NSRange(location: end, length: 0))
+        let tight = top()
+        tv.setSelectedRange(NSRange(location: 8, length: 0))
+        let open = top()
+        XCTAssertGreaterThan(open, tight + 5, "the caret opens the gap")
+        tv.insertText("x", replacementRange: tv.selectedRange())
+        XCTAssertEqual(top(), open, accuracy: 0.5, "typing moves nothing")
+        tv.deleteBackward(nil)
+        XCTAssertEqual(top(), open, accuracy: 0.5, "nor does deleting it")
+        tv.setSelectedRange(NSRange(location: 0, length: 0))
+        XCTAssertEqual(top(), tight, accuracy: 0.5, "the gap closes behind the caret")
+
+        // Return at the end of the heading lands on an open line.
+        tv.setSelectedRange(NSRange(location: 7, length: 0))
+        tv.insertNewline(nil)
+        let fresh = top()
+        tv.insertText("x", replacementRange: tv.selectedRange())
+        XCTAssertEqual(top(), fresh, accuracy: 0.5)
+
+        // An edit above the open gap doesn't lose track of it.
+        tv.string = "# Title\n\nText.\n"
+        tv.setSelectedRange(NSRange(location: 8, length: 0))
+        tv.insertText("Up\n\n", replacementRange: NSRange(location: 0, length: 0))
+        tv.setSelectedRange(NSRange(location: 0, length: 0))
+        let kept = top()
+        tv.string = "Up\n\n# Title\n\nText.\n"
+        tv.setSelectedRange(NSRange(location: 0, length: 0))
+        XCTAssertEqual(top(), kept, accuracy: 0.5)
+    }
+}

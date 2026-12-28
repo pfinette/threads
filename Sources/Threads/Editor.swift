@@ -8,6 +8,8 @@ import SwiftUI
 extension NSAttributedString.Key {
     /// The URL a ⌘-click on this text opens. Set by the styler, never saved.
     static let linkURL = NSAttributedString.Key("linkURL")
+    /// The squeezed blank line after a heading. Holds its squeezed paragraph style.
+    static let gap = NSAttributedString.Key("gap")
 }
 
 final class TextView: NSTextView {
@@ -53,6 +55,24 @@ final class TextView: NSTextView {
         let glyph = lm.glyphIndex(for: pt, in: tc)
         guard lm.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: tc).contains(pt) else { return nil }
         return ts.attribute(.linkURL, at: lm.characterIndexForGlyph(at: glyph), effectiveRange: nil) as? URL
+    }
+
+    // MARK: Gap after a heading
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        // Not during a drag, or the text would move under the pointer.
+        if !stillSelecting, ranges.count == 1, let r = ranges.first?.rangeValue, r.length == 0 { openGap(at: r.location) }
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+    }
+
+    override func didChangeText() {
+        super.didChangeText()
+        if selectedRange().length == 0 { openGap(at: selectedRange().location) }
+    }
+
+    private func openGap(at caret: Int) {
+        guard let ts = textStorage, ts.editedMask.isEmpty else { return }
+        styler?.openGap(ts, at: caret)
     }
 
     // MARK: Marks
@@ -218,9 +238,34 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The editor lives on the main thread, so its text storage edits arrive there too.
     func textStorage(_ storage: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int) {
         guard mask.contains(.editedCharacters) else { return }
+        if let o = opened, o >= range.location { opened = max(range.location, o + delta) }
         let tv = textView
         guard MainActor.assumeIsolated({ tv?.hasMarkedText() }) != true else { return }
         style(storage, around: range)
+    }
+
+    // MARK: Gap after a heading
+
+    /// Where the gap that holds the caret starts.
+    private var opened: Int?
+
+    /// Gives the gap under the caret a full line's height and squeezes the one the caret left.
+    /// Typing there then moves nothing.
+    func openGap(_ s: NSTextStorage, at caret: Int) {
+        let ns = s.string as NSString
+        func gap(_ i: Int) -> (NSRange, NSParagraphStyle)? {
+            guard i <= ns.length else { return nil }
+            let line = ns.lineRange(for: NSRange(location: i, length: 0))
+            guard line.length > 0, let tight = s.attribute(.gap, at: line.location, effectiveRange: nil) as? NSParagraphStyle else { return nil }
+            return (line, tight)
+        }
+        func set(_ p: NSParagraphStyle, _ r: NSRange) {
+            if s.attribute(.paragraphStyle, at: r.location, effectiveRange: nil) as? NSParagraphStyle != p { s.addAttribute(.paragraphStyle, value: p, range: r) }
+        }
+        let here = gap(caret)
+        if let o = opened, let (line, tight) = gap(o), line != here?.0 { set(tight, line) }
+        if let here { set(paragraph(), here.0) }
+        opened = here?.0.location
     }
 
     /// Styles the lines around `edited`, or the whole text when `edited` is nil.
@@ -233,7 +278,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // Reset the edited lines and the line after them, and match from the line before them.
         var reset = full, area = full
         if let e = edited, NSMaxRange(e) <= ns.length {
-            let lines = ns.lineRange(for: e)
+            // The line the edit ends in counts too. A Return pushes an old gap down there.
+            let lines = NSUnionRange(ns.lineRange(for: e), ns.lineRange(for: NSRange(location: NSMaxRange(e), length: 0)))
             let lo = lines.location > 0 ? ns.lineRange(for: NSRange(location: lines.location - 1, length: 0)).location : 0
             let hi = NSMaxRange(lines) < ns.length ? NSMaxRange(ns.lineRange(for: NSRange(location: NSMaxRange(lines), length: 0))) : NSMaxRange(lines)
             reset = NSRange(location: lines.location, length: hi - lines.location)
@@ -266,10 +312,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 $0.paragraphSpacingBefore = size * 0.55
             }], range: line)
             s.addAttributes([.font: markFont, .foregroundColor: Theme.soft], range: m.range)
-            // A blank line after a heading shrinks, so the heading binds to what follows.
+            // A blank line after a heading shrinks, so the heading binds to what follows. `openGap` undoes that under the caret.
             let next = NSMaxRange(line)
             if next < NSMaxRange(area), ns.character(at: next) == 10 {
-                s.addAttribute(.paragraphStyle, value: paragraph { $0.maximumLineHeight = 8; $0.lineSpacing = 0 }, range: NSRange(location: next, length: 1))
+                let tight = paragraph { $0.maximumLineHeight = 8; $0.lineSpacing = 0 }
+                s.addAttributes([.paragraphStyle: tight, .gap: tight], range: NSRange(location: next, length: 1))
             }
         }
         for m in Self.list.matches(in: text, range: area) where free(m.range) {
