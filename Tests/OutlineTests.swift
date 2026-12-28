@@ -72,7 +72,7 @@ final class OutlineTests: XCTestCase {
 }
 
 final class StylerTests: XCTestCase {
-    @MainActor func testGapAfterAHeadingOpensUnderTheCaret() {
+    @MainActor func testBlankLineKeepsBodyHeightAfterHeading() {
         let tv = TextView(usingTextLayoutManager: false)
         tv.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
         let styler = MarkdownStyler(baseFont: TextView.font)
@@ -88,16 +88,15 @@ final class StylerTests: XCTestCase {
         }
         let end = (tv.string as NSString).length
         tv.setSelectedRange(NSRange(location: end, length: 0))
-        let tight = top()
+        let initial = top()
         tv.setSelectedRange(NSRange(location: 8, length: 0))
-        let open = top()
-        XCTAssertGreaterThan(open, tight + 5, "the caret opens the gap")
+        XCTAssertEqual(top(), initial, accuracy: 0.5)
         tv.insertText("x", replacementRange: tv.selectedRange())
-        XCTAssertEqual(top(), open, accuracy: 0.5, "typing moves nothing")
+        XCTAssertEqual(top(), initial, accuracy: 0.5, "typing moves nothing")
         tv.deleteBackward(nil)
-        XCTAssertEqual(top(), open, accuracy: 0.5, "nor does deleting it")
+        XCTAssertEqual(top(), initial, accuracy: 0.5, "nor does deleting it")
         tv.setSelectedRange(NSRange(location: 0, length: 0))
-        XCTAssertEqual(top(), tight, accuracy: 0.5, "the gap closes behind the caret")
+        XCTAssertEqual(top(), initial, accuracy: 0.5)
 
         // Return at the end of the heading lands on an open line.
         tv.setSelectedRange(NSRange(location: 7, length: 0))
@@ -106,7 +105,7 @@ final class StylerTests: XCTestCase {
         tv.insertText("x", replacementRange: tv.selectedRange())
         XCTAssertEqual(top(), fresh, accuracy: 0.5)
 
-        // An edit above the open gap doesn't lose track of it.
+        // Editing above the heading gives the same layout as loading the result.
         tv.string = "# Title\n\nText.\n"
         tv.setSelectedRange(NSRange(location: 8, length: 0))
         tv.insertText("Up\n\n", replacementRange: NSRange(location: 0, length: 0))
