@@ -31,7 +31,7 @@ fi
 mkdir -p "$APP/Contents/Resources/Fonts"
 cp assets/fonts/*.ttf assets/fonts/OFL.txt "$APP/Contents/Resources/Fonts/"
 
-VERSION=2026.12.30.4
+VERSION=2026.12.30.5
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
