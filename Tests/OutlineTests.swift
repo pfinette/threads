@@ -1,3 +1,4 @@
+import TextKit
 import XCTest
 @testable import Threads
 
@@ -75,7 +76,7 @@ final class StylerTests: XCTestCase {
     @MainActor func testBlankLineKeepsBodyHeightAfterHeading() {
         let tv = TextView(usingTextLayoutManager: false)
         tv.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
-        let styler = MarkdownStyler(baseFont: TextView.font)
+        let styler = MarkdownStyler(TextView.look)
         styler.textView = tv
         tv.styler = styler
         tv.textStorage?.delegate = styler
