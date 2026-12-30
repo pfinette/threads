@@ -48,7 +48,6 @@ struct TextEditor: NSViewRepresentable {
         tv.setUp(font: TextView.font, scrolls: true)
         tv.allowsUndo = false
         tv.textContainerInset = TextView.inset
-        tv.insertionPointColor = Theme.ink
         let styler = MarkdownStyler(TextView.look)
         styler.textView = tv
         tv.styler = styler

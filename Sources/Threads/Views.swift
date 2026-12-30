@@ -1,4 +1,5 @@
 import SwiftUI
+import TextKit
 
 // The window: the outline on the left, the selected item's text on the right.
 // Parts run down the page with a hairline between them, and their items run to the right.
@@ -76,6 +77,7 @@ private struct OutlinePane: View {
                 if doc.searching {
                     TextField("Search titles and text", text: $doc.query)
                         .textFieldStyle(.plain)
+                        .tint(Color(.caret))
                         .font(.sans(26))
                         .focused($findFocused)
                         .onAppear { findFocused = true }
@@ -86,6 +88,7 @@ private struct OutlinePane: View {
                 } else if let naming {
                     TextField("Name", text: Binding(get: { naming }, set: { self.naming = $0 }))
                         .textFieldStyle(.plain)
+                        .tint(Color(.caret))
                         .font(.sans(26, .bold))
                         .foregroundStyle(Color(Theme.ink))
                         .focused($nameFocused)
@@ -396,6 +399,7 @@ private struct Row: View {
         if editing {
             TextField("New item", text: Binding(get: { node.title }, set: { doc.edit(node.id, title: $0, undo) }), selection: $selection)
                 .textFieldStyle(.plain)
+                .tint(Color(.caret))
                 .font(.sans(size))
                 .foregroundStyle(Color(Theme.ink))
                 .focused($focused)
