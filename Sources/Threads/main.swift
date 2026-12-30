@@ -1,4 +1,5 @@
 import SwiftUI
+import TextKit
 
 // Threads: a book outline in one Markdown file. Items run left to right, each with its text beside it.
 // A document app, so Open, Recent, autosave, Versions and reloading after outside edits come from macOS.
@@ -18,6 +19,7 @@ struct ThreadsApp: App {
 }
 
 struct OutlineCommands: Commands {
+    @AppStorage("cleanMarkdown") private var clean = true
     @FocusedObject private var doc: Doc?
     private var undo: UndoManager? { doc?.undo }
 
@@ -39,6 +41,8 @@ struct OutlineCommands: Commands {
             Button("Search") { doc?.search(true) }.keyboardShortcut("f")
         }
         CommandMenu("Format") {
+            Toggle("Clean Markdown", isOn: Binding(get: { clean }, set: { CleanMarkdown.enabled = $0 }))
+            Divider()
             Button("Bold") { send(#selector(TextView.toggleBold(_:))) }.keyboardShortcut("b")
             Button("Italic") { send(#selector(TextView.toggleItalic(_:))) }.keyboardShortcut("i")
             Button("Link") { send(#selector(TextView.insertMarkdownLink(_:))) }.keyboardShortcut("k")

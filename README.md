@@ -15,7 +15,8 @@ Threads is a small macOS outliner for planning a book. Items run left to right a
 - **Keyboard first.** ↑ ↓ stay in a column, ← → go to the item above or the first item inside. ↩ adds an item below, ⇧↩ adds one inside, and typing writes its title. ↩ in the middle of a title splits it in two. ⇥ and ⇧⇥ indent and outdent, ⌥↑ and ⌥↓ move an item, ⌥← and ⌥→ outdent and indent it, Space folds, ⌫ deletes. ⌘↩ goes to the item's text and Esc comes back. ⌘T hides or shows the text pane. ⌘/ lists every shortcut.
 - **Drag and drop.** Drag an item, with everything inside it, above, below or into another. Text dragged in from another app, such as a note, comes in as items.
 - **Copy and paste.** ⌘C copies an item and everything inside it as Markdown. ⌘V pastes Markdown headings, or plain lines, as items.
-- **Markdown text.** The text pane styles bold, italics, code, links, lists and quotes as you write, and ⌘B, ⌘I and ⌘K wrap the selection. A line in the text that starts with `#` is saved as `\#`, so it stays text.
+- **Format → Clean Markdown** hides the marks around bold, italic, inline code and highlights until the caret enters the text. The file keeps every mark.
+- **Markdown text.** The text pane styles bold, italics, code, links, lists and quotes as you write, and ⌘B and ⌘I wrap the selection. ⌘K creates or edits a link. A line in the text that starts with `#` is saved as `\#`, so it stays text.
 - **Gaps to fill.** The status line counts every `TK`, `[PASCAL: …]`, `[FACT-CHECK: …]` and `[VERIFY: …]`. Click it to see only the items that still have one.
 - **One branch.** ⌘. shows only the selected item and what's inside it. Esc or a click on the headline shows everything again.
 - **Find your way.** The path above the text names the items above it, and a click jumps there. ⌘F filters the outline to items whose title or text matches.

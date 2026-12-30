@@ -52,6 +52,9 @@ struct TextEditor: NSViewRepresentable {
         styler.textView = tv
         tv.styler = styler
         tv.textStorage?.delegate = styler
+        tv.layoutManager?.delegate = styler
+        tv.presentsLinks = true
+        tv.enableCleanMarkdown()
         tv.typingAttributes = styler.base
         tv.delegate = context.coordinator
         // Esc goes back to the outline.
